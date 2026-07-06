@@ -1,0 +1,12 @@
+input_database/gcp_service_account_key.json
+.env
+*.env
+.pem
+*.json
+__pycache__/
+*.pyc
+venv/
+*.egg-info/
+.DS_Store
+Thumbs.db
+.streamlit/secrets.toml
