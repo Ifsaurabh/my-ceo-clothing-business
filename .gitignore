@@ -10,3 +10,5 @@ venv/
 .DS_Store
 Thumbs.db
 .streamlit/secrets.toml
+my-ceo-planning.md
+my_ceo_progress_context.md

@@ -266,6 +266,7 @@ CREATE TABLE IF NOT EXISTS daily_attendance (
         ROUND(EXTRACT(EPOCH FROM (log_out_time - log_in_time)) / 3600.0, 2)
     ) STORED,
     pieces_completed INT,
+    order_id INT REFERENCES orders(order_id),
     supervisor_name VARCHAR(100),
     created_at TIMESTAMP DEFAULT NOW(),
     PRIMARY KEY (employee_id, report_date)

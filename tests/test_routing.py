@@ -1,0 +1,11 @@
+from agents.unit1_operations_core.ops.supply_chain_graph import route_after_inventory
+
+
+def test_route_to_po_when_gap():
+    state = {"inventory_findings": {"overall_stock_status": "Gap"}}
+    assert route_after_inventory(state) == "purchase_order"
+
+
+def test_route_to_supervisor_when_sufficient():
+    state = {"inventory_findings": {"overall_stock_status": "Sufficient"}}
+    assert route_after_inventory(state) == "supervisor"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              
