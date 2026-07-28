@@ -23,48 +23,36 @@ def route_after_inventory(state: SupplyChainState) -> str:
         return "supervisor"
 
 
-graph = StateGraph(SupplyChainState)
+def build_supply_chain_app():
+    graph = StateGraph(SupplyChainState)
+    graph.add_node("inventory_tracker", inventory_tracker_node)
+    graph.add_node("purchase_order", purchase_order_node)
+    graph.add_node("shipping", shipping_node)
+    graph.add_node("supervisor", supply_chain_supervisor_node)
 
-graph.add_node("inventory_tracker", inventory_tracker_node)
-graph.add_node("purchase_order", purchase_order_node)
-graph.add_node("shipping", shipping_node)
-graph.add_node("supervisor", supply_chain_supervisor_node)
+    graph.set_entry_point("inventory_tracker")
+    graph.add_conditional_edges(
+        "inventory_tracker",
+        route_after_inventory,
+        {"purchase_order": "purchase_order", "supervisor": "supervisor"}
+    )
+    graph.add_edge("purchase_order", "supervisor")
+    graph.add_edge("supervisor", END)
 
-graph.set_entry_point("inventory_tracker")
-
-graph.add_conditional_edges(
-    "inventory_tracker",
-    route_after_inventory,
-    {"purchase_order": "purchase_order", "supervisor": "supervisor"}
-)
-graph.add_edge("purchase_order", "supervisor")
-graph.add_edge("supervisor", END)
-
-# Note: "shipping" node exists in the graph but has NO edges pointing to it 
-# from the intake flow above. It gets invoked separately, later, when OPS 
-# Department Head triggers the dispatch stage — see run_dispatch_stage() below.
-
-with PostgresSaver.from_conn_string(os.getenv("NEON_DB_URL")) as checkpointer:
+    checkpointer = PostgresSaver.from_conn_string(os.getenv("NEON_DB_URL")).__enter__()
     checkpointer.setup()
-    supply_chain_app = graph.compile(checkpointer=checkpointer)
+    return graph.compile(checkpointer=checkpointer)
 
 
 def run_intake_stage(order_id: int):
-    """Call this when a new order arrives — runs Inventory (+ PO if needed) + Supervisor."""
+    app = build_supply_chain_app()
     config = {"configurable": {"thread_id": f"supply-chain-order-{order_id}"}}
-    return supply_chain_app.invoke({"order_id": order_id}, config=config)
+    return app.invoke({"order_id": order_id}, config=config)
 
 
 def run_dispatch_stage(order_id: int, weight_kg: float = 1.0):
-    """
-    Call this LATER, when OPS Department Head confirms production complete 
-    AND QA passed. Resumes from the same thread_id's checkpoint, runs 
-    Shipping directly, then re-runs Supervisor with the updated state.
-    """
+    app = build_supply_chain_app()
     config = {"configurable": {"thread_id": f"supply-chain-order-{order_id}"}}
-    shipping_result = shipping_node(
-        supply_chain_app.get_state(config).values, weight_kg=weight_kg
-    )
-    # Manually update state with shipping result, then re-invoke supervisor
-    updated_state = {**supply_chain_app.get_state(config).values, **shipping_result}
-    return supply_chain_app.invoke(updated_state, config=config)
+    shipping_result = shipping_node(app.get_state(config).values, weight_kg=weight_kg)
+    updated_state = {**app.get_state(config).values, **shipping_result}
+    return app.invoke(updated_state, config=config)

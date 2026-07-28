@@ -10,24 +10,32 @@ from agents.unit1_operations_core.ops.quality_supervisor import quality_supervis
 
 load_dotenv()
 
-graph = StateGraph(QAState)
 
-graph.add_node("qa_counter", qa_counter_node)
-graph.add_node("qa_analyst", qa_analyst_node)
-graph.add_node("supervisor", quality_supervisor_node)
+def build_qa_app():
+    """
+    Builds and compiles the QA graph. Wrapped in a function so that 
+    importing this module never opens a database connection.
+    """
+    graph = StateGraph(QAState)
 
-graph.set_entry_point("qa_counter")
-graph.add_edge("qa_counter", "qa_analyst")
-graph.add_edge("qa_analyst", "supervisor")
-graph.add_edge("supervisor", END)
+    graph.add_node("qa_counter", qa_counter_node)
+    graph.add_node("qa_analyst", qa_analyst_node)
+    graph.add_node("supervisor", quality_supervisor_node)
 
-with PostgresSaver.from_conn_string(os.getenv("NEON_DB_URL")) as checkpointer:
+    graph.set_entry_point("qa_counter")
+    graph.add_edge("qa_counter", "qa_analyst")
+    graph.add_edge("qa_analyst", "supervisor")
+    graph.add_edge("supervisor", END)
+
+    checkpointer = PostgresSaver.from_conn_string(os.getenv("NEON_DB_URL")).__enter__()
     checkpointer.setup()
-    qa_app = graph.compile(checkpointer=checkpointer)
+
+    return graph.compile(checkpointer=checkpointer)
 
 
 def run_qa_check(order_id: int):
     """Called daily (in parallel with production) to inspect completed 
     pieces for this order so far."""
+    app = build_qa_app()
     config = {"configurable": {"thread_id": f"qa-order-{order_id}"}}
-    return qa_app.invoke({"order_id": order_id}, config=config)
+    return app.invoke({"order_id": order_id}, config=config)
